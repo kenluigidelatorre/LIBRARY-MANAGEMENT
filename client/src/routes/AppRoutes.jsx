@@ -1,9 +1,12 @@
 
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+
 import MainLayout from '../components/layout/MainLayout';
+
 import Login from '../pages/auth/Login';
 import Register from '../pages/auth/Register';
+
 import Dashboard from '../pages/Dashboard';
 import Students from '../pages/Students';
 import Faculty from '../pages/Faculty';
@@ -56,7 +59,11 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route
+          index
+          element={<Navigate to="/dashboard" replace />}
+        />
+
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="students" element={<Students />} />
         <Route path="faculty" element={<Faculty />} />
