@@ -1,6 +1,5 @@
-
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import BrandEmblem from '../../components/common/BrandEmblem';
 import { useAuth } from '../../context/AuthContext';
@@ -8,13 +7,21 @@ import { useAuth } from '../../context/AuthContext';
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const registrationSuccess = location.state?.registrationSuccess;
+  const registeredEmail = location.state?.registeredEmail || '';
+
+  const [email, setEmail] = useState(registeredEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(
+    registrationSuccess
+      ? 'Your student account has been created successfully. You can now sign in.'
+      : ''
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -38,7 +45,23 @@ export default function Login() {
         return;
       }
 
-      navigate('/dashboard');
+      // Redirect based on authenticated account role.
+      switch (res.user.roleCode) {
+        case 'STUDENT':
+          navigate('/student', { replace: true });
+          break;
+
+        case 'ADMIN':
+        case 'LIBRARY_STAFF':
+          navigate('/dashboard', { replace: true });
+          break;
+
+        default:
+          setError(
+            'Your account has an unrecognized role. Please contact your administrator.'
+          );
+          break;
+      }
     } catch {
       setError('Unable to sign in. Please try again.');
     } finally {
@@ -58,9 +81,11 @@ export default function Login() {
       <div className="auth-card">
         <div className="flex flex-col items-center text-center mb-6">
           <BrandEmblem size={54} />
+
           <h1 className="text-[22px] font-extrabold tracking-tight text-[#111827] mt-4">
             WELCOME BACK!
           </h1>
+
           <p className="text-[13px] text-[#6B7280] mt-1">
             Sign in to Library Management System
           </p>
@@ -84,6 +109,7 @@ export default function Login() {
               size={16}
               className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] pointer-events-none"
             />
+
             <input
               type="email"
               value={email}
@@ -100,6 +126,7 @@ export default function Login() {
               size={16}
               className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] pointer-events-none"
             />
+
             <input
               type={showPassword ? 'text' : 'password'}
               value={password}
@@ -109,6 +136,7 @@ export default function Login() {
               required
               className="w-full h-11 pl-10 pr-11 rounded-lg border border-[#E1E7E3] bg-[#F5F7F6] text-[13.5px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:bg-white focus:border-[#158F50] focus:ring-2 focus:ring-[#158F50]/15"
             />
+
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
@@ -127,6 +155,7 @@ export default function Login() {
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className="w-4 h-4 rounded border-[#CDD7D1] accent-[#158F50]"
               />
+
               <span>Remember me</span>
             </label>
 
@@ -150,7 +179,10 @@ export default function Login() {
 
         <p className="text-center text-[13px] text-[#6B7280] mt-5">
           Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-[#158F50] font-semibold hover:underline">
+          <Link
+            to="/register"
+            className="text-[#158F50] font-semibold hover:underline"
+          >
             Sign up
           </Link>
         </p>
