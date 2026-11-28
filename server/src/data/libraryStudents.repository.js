@@ -1,36 +1,28 @@
+
 const pool = require("../config/database");
 
-const getAllStudents = async () => {
-    const result = await pool.query(`
+const getStudentAccountByUserId = async (userId) => {
+    const result = await pool.query(
+        `
         SELECT
-            student_id AS "studentId",
-            name,
-            course,
-            year_level AS "yearLevel",
-            library_status AS "libraryStatus"
-        FROM library_students
-        ORDER BY student_id
-    `);
+            u.id AS "userId",
+            u.full_name AS "fullName",
+            u.email,
+            u.role,
+            sa.student_id AS "studentId"
+        FROM public.users u
+        INNER JOIN public.student_accounts sa
+            ON sa.user_id = u.id
+        WHERE u.id = $1
+          AND u.role = 'STUDENT'
+        LIMIT 1
+        `,
+        [userId]
+    );
 
-    return result.rows;
-};
-
-const getStudentById = async (studentId) => {
-    const result = await pool.query(`
-        SELECT
-            student_id AS "studentId",
-            name,
-            program,
-            year_level AS "yearLevel",
-            library_status AS "libraryStatus"
-        FROM library_students
-        WHERE student_id = $1
-    `, [studentId]);
-
-    return result.rows[0];
+    return result.rows[0] || null;
 };
 
 module.exports = {
-    getAllStudents,
-    getStudentById
+    getStudentAccountByUserId
 };
