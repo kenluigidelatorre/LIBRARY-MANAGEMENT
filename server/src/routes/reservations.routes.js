@@ -1,112 +1,211 @@
 const express = require("express");
-const reservationService = require("../services/reservations.service");
-
 const router = express.Router();
 
-router.get("/", async (req, res) => {
-    try {
-        const reservations = await reservationService.getReservations({
-            borrowerType: req.query.borrowerType,
-            borrowerId: req.query.borrowerId
-        });
+const reservationService = require("../services/reservations.service");
 
-        res.status(200).json(reservations);
-    } catch (error) {
-        console.error(error);
+const {
+    authenticateToken,
+    authorizeRoles
+} = require("../middleware/auth.middleware");
 
-        res.status(500).json({
-            statusCode: 500,
-            error: "Internal Server Error",
-            message: "Failed to retrieve reservations"
-        });
-    }
-});
+// STUDENT: View own reservations.
+router.get(
+    "/my",
+    authenticateToken,
+    authorizeRoles("STUDENT"),
+    async (req, res) => {
+        try {
+            const reservations =
+                await reservationService.getStudentReservations(req.user.id);
 
-router.get("/:reservationId", async (req, res) => {
-    try {
-        const reservation = await reservationService.getReservation(
-            req.params.reservationId
-        );
-
-        if (!reservation) {
-            return res.status(404).json({
-                statusCode: 404,
-                error: "Not Found",
-                message: "Reservation not found"
+            return res.status(200).json({
+                success: true,
+                data: reservations
             });
+        } catch (error) {
+            return handleError(res, error);
         }
-
-        res.status(200).json(reservation);
-    } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            statusCode: 500,
-            error: "Internal Server Error",
-            message: "Failed to retrieve reservation"
-        });
     }
-});
+);
 
-router.post("/", async (req, res) => {
-    try {
-        const reservation = await reservationService.addReservation(req.body);
+// STUDENT: Create a reservation using their own account.
+router.post(
+    "/my",
+    authenticateToken,
+    authorizeRoles("STUDENT"),
+    async (req, res) => {
+        try {
+            const reservation =
+                await reservationService.createStudentReservation(
+                    req.user.id,
+                    req.body.bookId
+                );
 
-        res.status(201).json(reservation);
-    } catch (error) {
-        console.error(error);
-
-        if (error.message === "BOOK_NOT_FOUND") {
-            return res.status(404).json({ statusCode: 404, error: "Not Found", message: "Book not found" });
-        }
-        if (["INVALID_RESERVATION_INPUT", "INVALID_BORROWER_TYPE"].includes(error.message)) {
-            return res.status(400).json({ statusCode: 400, error: "Bad Request", message: "A valid borrower, borrower type, and book are required" });
-        }
-        if (error.message === "REGISTRAR_STUDENT_NOT_FOUND") {
-            return res.status(404).json({ statusCode: 404, error: "Not Found", message: "Student was not found in Registrar records" });
-        }
-        if (error.message === "STUDENT_NOT_ELIGIBLE") {
-            return res.status(403).json({ statusCode: 403, error: "Forbidden", message: "Student is not currently enrolled and cannot reserve books" });
-        }
-        if (["GATEWAY_BASE_URL_REQUIRED", "INVALID_REGISTRAR_MODE", "REGISTRAR_RESPONSE_INVALID", "INTEGRATION_TIMEOUT", "INTEGRATION_UNAVAILABLE", "INTEGRATION_INVALID_JSON", "INTEGRATION_REQUEST_FAILED"].includes(error.message)) {
-            return res.status(error.status || 502).json({ statusCode: error.status || 502, error: "Registrar Integration Error", message: "Student eligibility could not be verified. Please try again later." });
-        }
-
-        res.status(500).json({
-            statusCode: 500,
-            error: "Internal Server Error",
-            message: "Failed to create reservation"
-        });
-    }
-});
-
-router.delete("/:reservationId", async (req, res) => {
-    try {
-        const reservation = await reservationService.removeReservation(
-            req.params.reservationId
-        );
-
-        if (!reservation) {
-            return res.status(404).json({
-                statusCode: 404,
-                error: "Not Found",
-                message: "Reservation not found"
+            return res.status(201).json({
+                success: true,
+                message: "Reservation submitted successfully.",
+                data: reservation
             });
+        } catch (error) {
+            return handleError(res, error);
         }
-
-        res.status(200).json({
-            message: "Reservation deleted successfully",
-            reservationId: reservation.reservationId
-        });
-    } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            statusCode: 500,
-            error: "Internal Server Error",
-            message: "Failed to delete reservation"
-        });
     }
-});
+);
+
+// STUDENT: Cancel their own pending reservation.
+router.patch(
+    "/:reservationId/cancel",
+    authenticateToken,
+    authorizeRoles("STUDENT"),
+    async (req, res) => {
+        try {
+            const reservation =
+                await reservationService.cancelStudentReservation(
+                    req.user.id,
+                    req.params.reservationId
+                );
+
+            if (!reservation) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Reservation not found or cannot be cancelled."
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Reservation cancelled successfully.",
+                data: reservation
+            });
+        } catch (error) {
+            return handleError(res, error);
+        }
+    }
+);
+
+// ADMIN / LIBRARY STAFF: View all reservations.
+router.get(
+    "/",
+    authenticateToken,
+    authorizeRoles("ADMIN", "LIBRARY_STAFF"),
+    async (req, res) => {
+        try {
+            const reservations = await reservationService.getReservations({
+                borrowerType: req.query.borrowerType,
+                borrowerId: req.query.borrowerId
+            });
+
+            return res.status(200).json(reservations);
+        } catch (error) {
+            return handleError(res, error);
+        }
+    }
+);
+
+// ADMIN / LIBRARY STAFF: View one reservation.
+router.get(
+    "/:reservationId",
+    authenticateToken,
+    authorizeRoles("ADMIN", "LIBRARY_STAFF"),
+    async (req, res) => {
+        try {
+            const reservation = await reservationService.getReservation(
+                req.params.reservationId
+            );
+
+            if (!reservation) {
+                return res.status(404).json({
+                    statusCode: 404,
+                    error: "Not Found",
+                    message: "Reservation not found"
+                });
+            }
+
+            return res.status(200).json(reservation);
+        } catch (error) {
+            return handleError(res, error);
+        }
+    }
+);
+
+// ADMIN / LIBRARY STAFF: Create a reservation.
+router.post(
+    "/",
+    authenticateToken,
+    authorizeRoles("ADMIN", "LIBRARY_STAFF"),
+    async (req, res) => {
+        try {
+            const reservation = await reservationService.addReservation(
+                req.body
+            );
+
+            return res.status(201).json(reservation);
+        } catch (error) {
+            return handleError(res, error);
+        }
+    }
+);
+
+// ADMIN / LIBRARY STAFF: Delete a reservation.
+router.delete(
+    "/:reservationId",
+    authenticateToken,
+    authorizeRoles("ADMIN", "LIBRARY_STAFF"),
+    async (req, res) => {
+        try {
+            const reservation = await reservationService.removeReservation(
+                req.params.reservationId
+            );
+
+            if (!reservation) {
+                return res.status(404).json({
+                    statusCode: 404,
+                    error: "Not Found",
+                    message: "Reservation not found"
+                });
+            }
+
+            return res.status(200).json({
+                message: "Reservation deleted successfully",
+                reservationId: reservation.reservationId
+            });
+        } catch (error) {
+            return handleError(res, error);
+        }
+    }
+);
+
+function handleError(res, error) {
+    const statusMap = {
+        BOOK_ID_REQUIRED: 400,
+        RESERVATION_ID_REQUIRED: 400,
+        INVALID_RESERVATION_INPUT: 400,
+        INVALID_BORROWER_TYPE: 400,
+        BOOK_NOT_FOUND: 404,
+        STUDENT_ACCOUNT_NOT_FOUND: 403,
+        REGISTRAR_STUDENT_NOT_FOUND: 404,
+        STUDENT_NOT_ELIGIBLE: 403,
+        GATEWAY_BASE_URL_REQUIRED: 502,
+        INVALID_REGISTRAR_MODE: 502,
+        REGISTRAR_RESPONSE_INVALID: 502,
+        INTEGRATION_TIMEOUT: 502,
+        INTEGRATION_UNAVAILABLE: 502,
+        INTEGRATION_INVALID_JSON: 502,
+        INTEGRATION_REQUEST_FAILED: 502
+    };
+
+    const status = error.status || statusMap[error.message] || 500;
+
+    if (status === 500) {
+        console.error("Reservation error:", error);
+    }
+
+    return res.status(status).json({
+        success: false,
+        message: status === 500
+            ? "An unexpected server error occurred."
+            : error.message
+    });
+}
 
 module.exports = router;
