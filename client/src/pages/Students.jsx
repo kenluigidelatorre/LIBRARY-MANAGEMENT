@@ -1,35 +1,51 @@
+
 import { useState, useMemo } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext';
 import { useTableFilter } from '../hooks/useTableFilter';
 import { usePagination } from '../hooks/usePagination';
 import TableToolbar from '../components/common/TableToolbar';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
-import StudentModal from '../components/students/StudentModal';
-import DeleteConfirmModal from '../components/common/DeleteConfirmModal';
 
 export default function Students() {
-  const { students, addStudent, updateStudent, deleteStudent } = useLibrary();
+  const {
+    students,
+    loading,
+    serverConnected,
+    syncFromServer,
+    addToast,
+  } = useLibrary();
 
   const [statusFilter, setStatusFilter] = useState('All');
   const [yearFilter, setYearFilter] = useState('All');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingStudent, setEditingStudent] = useState(null);
-  const [deletingStudent, setDeletingStudent] = useState(null);
 
   const preFiltered = useMemo(() => {
     return students.filter((s) => {
-      const matchStatus = statusFilter === 'All' || s.status === statusFilter;
-      const matchYear = yearFilter === 'All' || s.year === yearFilter;
+      const matchStatus =
+        statusFilter === 'All' ||
+        s.status === statusFilter ||
+        s.enrollmentStatus === statusFilter;
+
+      const matchYear =
+        yearFilter === 'All' ||
+        s.year === yearFilter ||
+        s.yearLevel === yearFilter;
+
       return matchStatus && matchYear;
     });
   }, [students, statusFilter, yearFilter]);
 
-  const { search, setSearch, sortKey, setSortKey, filteredItems } = useTableFilter(
-    preFiltered,
-    ['id', 'name', 'email', 'program']
-  );
+  const { search, setSearch, sortKey, setSortKey, filteredItems } =
+    useTableFilter(preFiltered, [
+      'id',
+      'studentId',
+      'name',
+      'fullName',
+      'email',
+      'program',
+      'department',
+    ]);
 
   const {
     currentPage,
@@ -40,30 +56,98 @@ export default function Students() {
     pageSize,
   } = usePagination(filteredItems, 6);
 
+  const handleRefresh = async () => {
+    const success = await syncFromServer();
+
+    if (success) {
+      addToast('Student records synchronized successfully.', 'success');
+    } else {
+      addToast('Unable to synchronize student records.', 'error');
+    }
+  };
+
+  const getStudentId = (student) =>
+    student.studentId || student.id || student.student_id || 'N/A';
+
+  const getStudentName = (student) =>
+    student.fullName || student.name ||
+    [
+      student.firstName,
+      student.middleName,
+      student.lastName,
+    ]
+      .filter(Boolean)
+      .join(' ') ||
+    'N/A';
+
+  const getStudentProgram = (student) =>
+    student.program || student.course || student.department || 'N/A';
+
+  const getStudentYear = (student) =>
+    student.year || student.yearLevel || 'N/A';
+
+  const getStudentStatus = (student) => {
+    const status = student.status || student.enrollmentStatus || 'Inactive';
+
+    const normalized = String(status).toUpperCase();
+
+    if (normalized === 'ENROLLED' || normalized === 'ACTIVE') {
+      return 'Active';
+    }
+
+    if (
+      normalized === 'NOT_ENROLLED' ||
+      normalized === 'NOT ENROLLED' ||
+      normalized === 'DROPPED' ||
+      normalized === 'GRADUATED' ||
+      normalized === 'INACTIVE'
+    ) {
+      return 'Inactive';
+    }
+
+    return status;
+  };
+
   return (
     <div className="space-y-5">
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Library Students</h1>
-          <p className="page-subtitle">Manage registered student borrowers</p>
+          <p className="page-subtitle">
+            Student borrower records synchronized from the Registrar module
+          </p>
         </div>
+
         <button
           type="button"
-          onClick={() => {
-            setEditingStudent(null);
-            setModalOpen(true);
-          }}
+          onClick={handleRefresh}
+          disabled={loading}
           className="btn-primary"
         >
-          <Plus size={16} />
-          <span>Add Student</span>
+          <RefreshCw
+            size={16}
+            className={loading ? 'animate-spin' : ''}
+          />
+          <span>{loading ? 'Synchronizing...' : 'Sync Students'}</span>
         </button>
+      </div>
+
+      <div
+        className={`rounded-lg border px-4 py-3 text-[13px] ${
+          serverConnected
+            ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+            : 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+        }`}
+      >
+        {serverConnected
+          ? 'Connected to Library backend. Student records are synchronized from the Registrar service.'
+          : 'Library backend is currently disconnected. Student records may not be up to date.'}
       </div>
 
       <TableToolbar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search students..."
+        searchPlaceholder="Search by Student ID, name, or program..."
         filters={[
           {
             label: 'Year filter',
@@ -90,7 +174,7 @@ export default function Students() {
         ]}
         sortOptions={[
           { value: 'name', label: 'Name (A–Z)' },
-          { value: 'id', label: 'STUD' },
+          { value: 'id', label: 'Student ID' },
           { value: 'program', label: 'Program' },
         ]}
         sortKey={sortKey}
@@ -99,7 +183,10 @@ export default function Students() {
 
       <section className="cmd-card overflow-hidden">
         <div className="px-6 py-4 flex items-center justify-between">
-          <h2 className="text-[16px] font-bold text-[#111827]">Students</h2>
+          <h2 className="text-[16px] font-bold text-[#111827]">
+            Students
+          </h2>
+
           <span className="text-[12.5px] font-medium text-[#6B7280] tabular-nums">
             {filteredItems.length} total records
           </span>
@@ -109,57 +196,57 @@ export default function Students() {
           <table className="cmd-table">
             <thead>
               <tr>
-                <th>ID</th>
+                <th>Student ID</th>
                 <th>Name</th>
                 <th>Email</th>
                 <th>Program</th>
                 <th>Year</th>
                 <th>Status</th>
-                <th className="text-right">Actions</th>
               </tr>
             </thead>
+
             <tbody>
-              {paginatedItems.length === 0 ? (
+              {loading ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-10 text-[#6B7280]">
+                  <td
+                    colSpan={6}
+                    className="text-center py-10 text-[#6B7280]"
+                  >
+                    Loading student records...
+                  </td>
+                </tr>
+              ) : paginatedItems.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="text-center py-10 text-[#6B7280]"
+                  >
                     No student records match your current search or filter.
                   </td>
                 </tr>
               ) : (
-                paginatedItems.map((student) => (
-                  <tr key={student.id}>
+                paginatedItems.map((student, index) => (
+                  <tr key={getStudentId(student) || index}>
                     <td className="font-mono-data text-[12.5px] font-semibold text-[#374151]">
-                      {student.id}
+                      {getStudentId(student)}
                     </td>
-                    <td className="font-semibold text-[#111827]">{student.name}</td>
-                    <td className="text-[#4B5563]">{student.email}</td>
-                    <td>{student.program}</td>
-                    <td className="tabular-nums">{student.year}</td>
+
+                    <td className="font-semibold text-[#111827]">
+                      {getStudentName(student)}
+                    </td>
+
+                    <td className="text-[#4B5563]">
+                      {student.email || 'N/A'}
+                    </td>
+
+                    <td>{getStudentProgram(student)}</td>
+
+                    <td className="tabular-nums">
+                      {getStudentYear(student)}
+                    </td>
+
                     <td>
-                      <StatusBadge status={student.status} />
-                    </td>
-                    <td className="text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Edit ${student.name}`}
-                          onClick={() => {
-                            setEditingStudent(student);
-                            setModalOpen(true);
-                          }}
-                          className="p-1.5 rounded-md text-[#158F50] hover:bg-[#E7F6EE] transition-colors"
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${student.name}`}
-                          onClick={() => setDeletingStudent(student)}
-                          className="p-1.5 rounded-md text-[#DC2626] hover:bg-[#FEE2E2] transition-colors"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
+                      <StatusBadge status={getStudentStatus(student)} />
                     </td>
                   </tr>
                 ))
@@ -176,28 +263,6 @@ export default function Students() {
           onPageChange={setCurrentPage}
         />
       </section>
-
-      <StudentModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        initialData={editingStudent}
-        onSubmit={(formData) => {
-          if (editingStudent) {
-            updateStudent(editingStudent.id, formData);
-          } else {
-            addStudent(formData);
-          }
-        }}
-      />
-
-      <DeleteConfirmModal
-        isOpen={Boolean(deletingStudent)}
-        onClose={() => setDeletingStudent(null)}
-        itemName={deletingStudent?.name}
-        onConfirm={() => {
-          if (deletingStudent) deleteStudent(deletingStudent.id);
-        }}
-      />
     </div>
   );
 }

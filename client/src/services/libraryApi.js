@@ -2,7 +2,9 @@ import api from "./api";
 
 function toTitleCase(value, fallback = "Active") {
   if (!value) return fallback;
+
   const upper = String(value).toUpperCase();
+
   const map = {
     AVAILABLE: "Available",
     UNAVAILABLE: "Unavailable",
@@ -22,6 +24,7 @@ function toTitleCase(value, fallback = "Active") {
     STUDENT: "Student",
     FACULTY: "Faculty",
   };
+
   return map[upper] || value;
 }
 
@@ -30,8 +33,15 @@ function formatDateOnly(val) {
   return String(val).slice(0, 10);
 }
 
+function getResponseList(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.data)) return data.data;
+  return [];
+}
+
 export function mapBookFromServer(row) {
   const copies = Number(row.quantity ?? row.copies ?? 0);
+
   const available = Number(
     row.availableQuantity ?? row.available_quantity ?? copies,
   );
@@ -72,19 +82,51 @@ export function mapBookToServer(book) {
   };
 }
 
+// Registrar is the source of truth for student records.
+// Use studentId/student_id, not the internal database id.
 export function mapStudentFromServer(row) {
+  const studentId = String(row.studentId || row.student_id || "").trim();
+
+  const fullName =
+    row.fullName ||
+    row.full_name ||
+    row.name ||
+    [
+      row.firstName || row.first_name,
+      row.middleName || row.middle_name,
+      row.lastName || row.last_name,
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+  const enrollmentStatus =
+    row.enrollmentStatus ||
+    row.enrollment_status ||
+    row.libraryStatus ||
+    row.library_status ||
+    row.status ||
+    "Inactive";
+
+  const yearLevel = row.yearLevel || row.year_level || row.year || "";
+
   return {
-    id: row.studentId || row.student_id || row.id,
-    name: row.name || "",
-    email:
-      row.email ||
-      `${String(row.studentId || "student").toLowerCase()}@cmd.edu`,
-    program: row.program || row.departmentOrProgram || "General Studies",
-    year: row.yearLevel || row.year_level || "1st Year",
-    status: toTitleCase(
-      row.libraryStatus || row.library_status || row.status,
-      "Active",
-    ),
+    id: studentId,
+    studentId,
+    name: fullName || "N/A",
+    fullName: fullName || "N/A",
+    email: row.email || "",
+    program:
+      row.program ||
+      row.departmentOrProgram ||
+      row.department_or_program ||
+      row.department ||
+      "General Studies",
+    department: row.department || "",
+    year: yearLevel || "N/A",
+    yearLevel: yearLevel || "N/A",
+    yearBlock: row.yearBlock || row.year_block || "",
+    enrollmentStatus,
+    status: toTitleCase(enrollmentStatus, "Inactive"),
   };
 }
 
@@ -102,20 +144,24 @@ export function mapFacultyFromServer(row) {
 }
 
 export function mapLoanFromServer(row, lookup = {}) {
-  const book = lookup.booksById?.[row.bookId];
-  const role = toTitleCase(row.borrowerType, "Student");
+  const book = lookup.booksById?.[row.bookId || row.book_id];
+
+  const role = toTitleCase(row.borrowerType || row.borrower_type, "Student");
+
+  const borrowerId = row.borrowerId || row.borrower_id;
 
   const member =
     role === "Faculty"
-      ? lookup.facultyById?.[row.borrowerId]
-      : lookup.studentsById?.[row.borrowerId];
+      ? lookup.facultyById?.[borrowerId]
+      : lookup.studentsById?.[borrowerId];
 
   return {
     id: row.loanId || row.loan_id || row.id,
     bookId: row.bookId || row.book_id,
-    bookTitle: book?.title || row.bookTitle || row.bookId,
-    borrowerId: row.borrowerId || row.borrower_id,
-    borrowerName: member?.name || row.borrowerName || row.borrowerId,
+    bookTitle: book?.title || row.bookTitle || row.book_title || row.bookId,
+    borrowerId,
+    borrowerName:
+      member?.name || row.borrowerName || row.borrower_name || borrowerId,
     role,
     borrowDate: formatDateOnly(row.borrowedDate || row.borrowed_date),
     dueDate: formatDateOnly(row.dueDate || row.due_date),
@@ -125,13 +171,16 @@ export function mapLoanFromServer(row, lookup = {}) {
 }
 
 export function mapReservationFromServer(row, lookup = {}) {
-  const book = lookup.booksById?.[row.bookId];
-  const role = toTitleCase(row.borrowerType, "Student");
+  const book = lookup.booksById?.[row.bookId || row.book_id];
+
+  const role = toTitleCase(row.borrowerType || row.borrower_type, "Student");
+
+  const borrowerId = row.borrowerId || row.borrower_id;
 
   const member =
     role === "Faculty"
-      ? lookup.facultyById?.[row.borrowerId]
-      : lookup.studentsById?.[row.borrowerId];
+      ? lookup.facultyById?.[borrowerId]
+      : lookup.studentsById?.[borrowerId];
 
   const reservedDate = formatDateOnly(
     row.reservationDate || row.reservation_date,
@@ -146,9 +195,10 @@ export function mapReservationFromServer(row, lookup = {}) {
   return {
     id: row.reservationId || row.reservation_id || row.id,
     bookId: row.bookId || row.book_id,
-    bookTitle: book?.title || row.bookTitle || row.bookId,
-    borrowerId: row.borrowerId || row.borrower_id,
-    borrowerName: member?.name || row.borrowerName || row.borrowerId,
+    bookTitle: book?.title || row.bookTitle || row.book_title || row.bookId,
+    borrowerId,
+    borrowerName:
+      member?.name || row.borrowerName || row.borrower_name || borrowerId,
     role,
     reservedDate,
     expiryDate,
@@ -157,51 +207,57 @@ export function mapReservationFromServer(row, lookup = {}) {
 }
 
 export function mapFineFromServer(row, lookup = {}) {
-  const role = toTitleCase(row.borrowerType, "Student");
+  const role = toTitleCase(row.borrowerType || row.borrower_type, "Student");
+
+  const borrowerId = row.borrowerId || row.borrower_id;
 
   const member =
     role === "Faculty"
-      ? lookup.facultyById?.[row.borrowerId]
-      : lookup.studentsById?.[row.borrowerId];
+      ? lookup.facultyById?.[borrowerId]
+      : lookup.studentsById?.[borrowerId];
 
-  const loan = row.loanId ? lookup.loansById?.[row.loanId] : null;
-
+  const loanId = row.loanId || row.loan_id || null;
+  const loan = loanId ? lookup.loansById?.[loanId] : null;
   const book = loan ? lookup.booksById?.[loan.bookId] : null;
 
   return {
     id: row.fineId || row.fine_id || row.id,
-    borrowerId: row.borrowerId || row.borrower_id,
-    borrowerType: String(row.borrowerType || "STUDENT").toUpperCase(),
-    loanId: row.loanId || row.loan_id || null,
-    borrowerName: member?.name || row.borrowerName || row.borrowerId,
+    borrowerId,
+    borrowerType: String(
+      row.borrowerType || row.borrower_type || "STUDENT",
+    ).toUpperCase(),
+    loanId,
+    borrowerName:
+      member?.name || row.borrowerName || row.borrower_name || borrowerId,
     bookTitle:
       book?.title ||
       row.bookTitle ||
-      (row.loanId ? `Loan ${row.loanId}` : "Library Account"),
+      row.book_title ||
+      (loanId ? `Loan ${loanId}` : "Library Account"),
     reason: row.reason || "",
-    daysLate: Number(row.daysLate ?? 0),
+    daysLate: Number(row.daysLate ?? row.days_late ?? 0),
     amount: Number(row.amount ?? 0),
     status: toTitleCase(row.status, "Unpaid"),
-    assessedDate: row.assessedDate || new Date().toISOString().slice(0, 10),
+    assessedDate:
+      row.assessedDate ||
+      row.assessed_date ||
+      new Date().toISOString().slice(0, 10),
   };
 }
 
 export const libraryApi = {
   async checkHealth() {
-  const { data } = await api.get('/v1/health');
-  return data;
-},
+    const { data } = await api.get("/v1/health");
+    return data;
+  },
 
   async fetchBooks() {
-    const { data } = await api.get("/books");
-    return (Array.isArray(data) ? data : data?.data || []).map(
-      mapBookFromServer,
-    );
+    const { data } = await api.get("/v1/books");
+    return getResponseList(data).map(mapBookFromServer);
   },
 
   async createBook(book) {
     const { data } = await api.post("/books", mapBookToServer(book));
-
     return mapBookFromServer(data);
   },
 
@@ -222,30 +278,19 @@ export const libraryApi = {
 
   async fetchStudents() {
     try {
+      // Registrar is the authoritative source for student records.
       const { data } = await api.get("/registrar/students");
-
-      const list = Array.isArray(data) ? data : data?.data || [];
-
-      if (list.length > 0) {
-        return list.map(mapStudentFromServer);
-      }
+      return getResponseList(data).map(mapStudentFromServer);
     } catch {
-      // Fallback to /library/students if /registrar/students is unavailable
+      // Use the Library endpoint only if the Registrar endpoint is unavailable.
+      const { data } = await api.get("/library/students");
+      return getResponseList(data).map(mapStudentFromServer);
     }
-
-    const { data } = await api.get("/library/students");
-
-    const list = Array.isArray(data) ? data : data?.data || [];
-
-    return list.map(mapStudentFromServer);
   },
 
   async fetchFaculty() {
     const { data } = await api.get("/library/faculty");
-
-    const list = Array.isArray(data) ? data : data?.data || [];
-
-    return list.map(mapFacultyFromServer);
+    return getResponseList(data).map(mapFacultyFromServer);
   },
 
   async fetchLoans(filters = {}) {
@@ -253,7 +298,7 @@ export const libraryApi = {
       params: filters,
     });
 
-    return Array.isArray(data) ? data : data?.data || [];
+    return getResponseList(data);
   },
 
   async createLoan({
@@ -289,12 +334,50 @@ export const libraryApi = {
     return data;
   },
 
+  // STUDENT BORROW REQUESTS
+
+  async fetchStudentBorrowRequests() {
+    const { data } = await api.get("/v1/borrow-requests/my");
+    return getResponseList(data).map((request) => ({
+      id: request.requestId || request.request_id,
+      bookId: request.bookId || request.book_id,
+      bookTitle:
+        request.bookTitle ||
+        request.book_title ||
+        request.title ||
+        request.bookId ||
+        request.book_id,
+      author: request.author || "",
+      status: String(request.status || "PENDING").toUpperCase(),
+      requestedAt: request.requestedAt || request.requested_at,
+      rejectionReason:
+        request.rejectionReason || request.rejection_reason || "",
+      loanId: request.loanId || request.loan_id || null,
+    }));
+  },
+
+  async createBorrowRequest(bookId) {
+    const { data } = await api.post("/v1/borrow-requests", {
+      bookId,
+    });
+
+    return data;
+  },
+
+  async cancelBorrowRequest(requestId) {
+    const { data } = await api.patch(
+      `/v1/borrow-requests/${encodeURIComponent(requestId)}/cancel`,
+    );
+
+    return data;
+  },
+
   async fetchReservations(filters = {}) {
     const { data } = await api.get("/reservations", {
       params: filters,
     });
 
-    return Array.isArray(data) ? data : data?.data || [];
+    return getResponseList(data);
   },
 
   async createReservation({ borrowerId, borrowerType, bookId }) {
@@ -320,7 +403,7 @@ export const libraryApi = {
       params: filters,
     });
 
-    return Array.isArray(data) ? data : data?.data || [];
+    return getResponseList(data);
   },
 
   async createFine({ borrowerId, borrowerType, loanId, amount, reason }) {
@@ -348,7 +431,7 @@ export const libraryApi = {
       params: filters,
     });
 
-    return Array.isArray(data) ? data : data?.data || [];
+    return getResponseList(data);
   },
 
   async payFine({
