@@ -1,3 +1,4 @@
+
 import {
   createContext,
   useContext,
@@ -42,15 +43,34 @@ function saveStoredUser(user, rememberMe) {
 }
 
 function mapBackendUser(user, token) {
-  const roleCode = String(user.role || '').toUpperCase();
+  const roleCode = String(user?.role || '').toUpperCase();
+
+  let role = 'Library Staff';
+
+  switch (roleCode) {
+    case 'ADMIN':
+      role = 'Head Librarian';
+      break;
+
+    case 'LIBRARY_STAFF':
+      role = 'Library Staff';
+      break;
+
+    case 'STUDENT':
+      role = 'Student';
+      break;
+
+    default:
+      role = 'Library Staff';
+  }
 
   return {
     id: user.id,
-    name: user.fullName,
+    studentId: user.studentId || user.student_id || null,
+    name: user.fullName || user.full_name || user.name || '',
+    fullName: user.fullName || user.full_name || user.name || '',
     email: user.email,
-    role: roleCode === 'ADMIN'
-      ? 'Head Librarian'
-      : 'Library Staff',
+    role,
     roleCode,
     token,
   };
@@ -80,8 +100,14 @@ export function AuthProvider({ children }) {
       .then(({ data }) => {
         if (!active) return;
 
+        const backendUser = data.user || data.data || data;
+
+        if (!backendUser?.id) {
+          throw new Error('Invalid user information.');
+        }
+
         const verifiedUser = mapBackendUser(
-          data.user,
+          backendUser,
           user.token
         );
 
@@ -144,17 +170,66 @@ export function AuthProvider({ children }) {
     } catch (error) {
       return {
         ok: false,
-        error: error.message || 'Unable to sign in.',
+        error:
+          error.response?.data?.message ||
+          error.message ||
+          'Unable to sign in.',
       };
     }
   };
 
-  // Self-registration is unavailable because the backend
-  // currently has no public registration endpoint.
-  const register = async () => ({
-    ok: false,
-    error: 'Self-registration is currently unavailable. Please contact your system administrator.',
-  });
+  // Register a student after submitting their official details.
+  // The backend verifies the Student ID and enrollment status
+  // against the Registrar records.
+  const register = async ({
+    studentId,
+    name,
+    email,
+    password,
+  }) => {
+    if (
+      !studentId?.trim() ||
+      !name?.trim() ||
+      !email?.trim() ||
+      !password
+    ) {
+      return {
+        ok: false,
+        error: 'Please complete all required fields.',
+      };
+    }
+
+    try {
+      const { data } = await api.post('/auth/register', {
+        studentId: studentId.trim(),
+        fullName: name.trim(),
+        email: email.trim(),
+        password,
+      });
+
+      if (!data.success) {
+        return {
+          ok: false,
+          error: data.message || 'Unable to create your account.',
+        };
+      }
+
+      return {
+        ok: true,
+        message:
+          data.message || 'Student account created successfully.',
+        user: data.user || data.data || null,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error.response?.data?.message ||
+          error.message ||
+          'Unable to create your account. Please try again.',
+      };
+    }
+  };
 
   const logout = () => {
     clearStoredUser();
@@ -181,6 +256,11 @@ export function AuthProvider({ children }) {
         user,
         authLoading,
         isAuthenticated: Boolean(user?.token),
+
+        isAdmin: user?.roleCode === 'ADMIN',
+        isStaff: user?.roleCode === 'LIBRARY_STAFF',
+        isStudent: user?.roleCode === 'STUDENT',
+
         login,
         register,
         logout,

@@ -1,20 +1,35 @@
+
 const loanRepository = require("../data/loans.repository");
 const registrarService = require("./registrar.service");
 const facultyService = require("./libraryFaculty.service");
 
-const getLoans = async (filters) => loanRepository.getAllLoans(filters);
+const getLoans = async (filters) =>
+    loanRepository.getAllLoans(filters);
 
-const getLoan = async (loanId) => loanRepository.getLoanById(loanId);
+const getStudentLoans = async (userId) => {
+    if (!userId) {
+        throw new Error("USER_ID_REQUIRED");
+    }
+
+    return loanRepository.getStudentLoansByUserId(userId);
+};
+
+const getLoan = async (loanId) =>
+    loanRepository.getLoanById(loanId);
 
 const addLoan = async (loan) => {
     validateLoan(loan);
 
     if (loan.borrowerType === "STUDENT") {
-        await registrarService.verifyStudentEligibility(loan.borrowerId);
+        await registrarService.verifyStudentEligibility(
+            loan.borrowerId
+        );
     }
 
     if (loan.borrowerType === "FACULTY") {
-        await facultyService.verifyFacultyEligibility(loan.borrowerId);
+        await facultyService.verifyFacultyEligibility(
+            loan.borrowerId
+        );
     }
 
     return loanRepository.createLoan(loan);
@@ -52,7 +67,8 @@ const updateLoan = async (loanId, loan) => {
     });
 };
 
-const removeLoan = async (loanId) => loanRepository.deleteLoan(loanId);
+const removeLoan = async (loanId) =>
+    loanRepository.deleteLoan(loanId);
 
 function isDate(value) {
     if (
@@ -90,7 +106,11 @@ function validateLoan(loan) {
 
     const dueDate = loan.dueDate;
 
-    if (!isDate(borrowedDate) || !isDate(dueDate) || dueDate < borrowedDate) {
+    if (
+        !isDate(borrowedDate) ||
+        !isDate(dueDate) ||
+        dueDate < borrowedDate
+    ) {
         throw new Error("INVALID_LOAN_DATES");
     }
 
@@ -100,6 +120,7 @@ function validateLoan(loan) {
 
 module.exports = {
     getLoans,
+    getStudentLoans,
     getLoan,
     addLoan,
     updateLoan,
