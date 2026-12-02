@@ -1,36 +1,15 @@
 
-<<<<<<< HEAD
-import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-
-import MainLayout from '../components/layout/MainLayout';
-
-import Login from '../pages/auth/Login';
-import Register from '../pages/auth/Register';
-
-import Dashboard from '../pages/Dashboard';
-import Students from '../pages/Students';
-import Faculty from '../pages/Faculty';
-import Books from '../pages/Books';
-import Categories from '../pages/Categories';
-import Borrowing from '../pages/Borrowing';
-import Returns from '../pages/Returns';
-import Reservations from '../pages/Reservations';
-import Fines from '../pages/Fines';
-import Reports from '../pages/Reports';
-import Settings from '../pages/Settings';
-import StaffManagement from '../pages/StaffManagement';
-=======
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
->>>>>>> d727ffe2c1a1ee4605448a71854d3225a82a3f9d
 
 import MainLayout from "../components/layout/MainLayout";
 import StudentLayout from "../components/student/StudentLayout";
 
+// Authentication
 import Login from "../pages/auth/Login";
 import Register from "../pages/auth/Register";
 
+// Admin and Staff pages
 import Dashboard from "../pages/Dashboard";
 import Students from "../pages/Students";
 import Faculty from "../pages/Faculty";
@@ -54,6 +33,7 @@ import StudentReturnRequests from "../pages/student/StudentReturnRequests";
 import StudentFines from "../pages/student/StudentFines";
 import StudentProfile from "../pages/student/StudentProfile";
 
+// Protected Route
 function ProtectedRoute({ children, allowedRoles }) {
     const { isAuthenticated, authLoading, user } = useAuth();
 
@@ -81,6 +61,7 @@ function ProtectedRoute({ children, allowedRoles }) {
     return children;
 }
 
+// Role-based Redirect
 function RoleRedirect() {
     const { isAuthenticated, user, authLoading } = useAuth();
 
@@ -111,35 +92,8 @@ export default function AppRoutes() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
-<<<<<<< HEAD
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <MainLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route
-          index
-          element={<Navigate to="/dashboard" replace />}
-        />
-
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="students" element={<Students />} />
-        <Route path="faculty" element={<Faculty />} />
-        <Route path="books" element={<Books />} />
-        <Route path="categories" element={<Categories />} />
-        <Route path="borrowing" element={<Borrowing />} />
-        <Route path="returns" element={<Returns />} />
-        <Route path="reservations" element={<Reservations />} />
-        <Route path="fines" element={<Fines />} />
-        <Route path="reports" element={<Reports />} />
-        <Route path="settings" element={<Settings />} />
-=======
             {/* ROOT REDIRECT */}
             <Route path="/" element={<RoleRedirect />} />
->>>>>>> d727ffe2c1a1ee4605448a71854d3225a82a3f9d
 
             {/* ADMIN AND LIBRARY STAFF */}
             <Route
