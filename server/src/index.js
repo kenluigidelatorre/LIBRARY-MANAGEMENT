@@ -1,4 +1,3 @@
-
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
@@ -16,14 +15,22 @@ const errorHandler = require("./middleware/errorHandler");
 
 // Routes
 const bookRoutes = require("./routes/books.routes");
-const libraryFacultyRoutes = require("./routes/libraryFaculty.routes");
-const loanRoutes = require("./routes/loans.routes");
-const reservationRoutes = require("./routes/reservations.routes");
-const fineRoutes = require("./routes/fines.routes");
-const registrarRoutes = require("./routes/registrar.routes");
-const financePaymentsRoutes = require("./routes/financePayments.routes");
 const libraryStudentsRoutes = require("./routes/libraryStudents.routes");
+const libraryFacultyRoutes = require("./routes/libraryFaculty.routes");
+const registrarRoutes = require("./routes/registrar.routes");
+const loanRoutes = require("./routes/loans.routes");
+const borrowRequestsRoutes = require("./routes/borrowRequests.routes");
+const reservationRoutes = require("./routes/reservations.routes");
+const returnRequestsRoutes = require("./routes/returnRequests.routes");
+const fineRoutes = require("./routes/fines.routes");
+const financePaymentRoutes = require("./routes/financePayments.routes");
 const authRoutes = require("./routes/auth.routes");
+
+// OpenAPI documentation
+const openapiPath = path.join(__dirname, "../openapi.yaml");
+const openapiDocument = yaml.parse(
+    fs.readFileSync(openapiPath, "utf8")
+);
 
 const app = express();
 
@@ -60,61 +67,26 @@ app.get("/", (req, res) => {
     });
 });
 
-// Health check
-app.get("/api/health", async (req, res, next) => {
-    try {
-        await pool.query("SELECT 1");
-
-        res.status(200).json({
-            status: "success",
-            service: "library-management-api",
-            database: "connected",
-            timestamp: new Date().toISOString()
-        });
-    } catch (error) {
-        next(error);
-    }
-});
-
-// Swagger documentation
-const openapiPath = path.join(__dirname, "../openapi.yaml");
-const openapiDocument = yaml.parse(
-    fs.readFileSync(openapiPath, "utf8")
-);
-
-app.use(
-    "/docs",
-    swaggerUi.serve,
-    swaggerUi.setup(openapiDocument)
-);
-
-// =====================================
 // API ROUTES
-// =====================================
-
-// Existing API routes
-app.use("/api/books", bookRoutes);
-app.use("/api/library/faculty", libraryFacultyRoutes);
-app.use("/api/registrar", registrarRoutes);
-app.use("/api/finance/payments", financePaymentsRoutes);
-app.use("/api/loans", loanRoutes);
-app.use("/api/reservations", reservationRoutes);
-app.use("/api/fines", fineRoutes);
-app.use("/api/library/students", libraryStudentsRoutes);
-
-
-// API v1 routes
 app.use("/api/v1/books", bookRoutes);
 app.use("/api/v1/library/students", libraryStudentsRoutes);
 app.use("/api/v1/library/faculty", libraryFacultyRoutes);
 app.use("/api/v1/registrar", registrarRoutes);
 app.use("/api/v1/loans", loanRoutes);
+app.use("/api/v1/borrow-requests", borrowRequestsRoutes);
 app.use("/api/v1/reservations", reservationRoutes);
+app.use("/api/v1/return-requests", returnRequestsRoutes);
 app.use("/api/v1/fines", fineRoutes);
-app.use("/api/v1/finance/payments", financePaymentsRoutes);
+app.use("/api/v1/finance/payments", financePaymentRoutes);
+
+// AUTHENTICATION ROUTES
+app.use("/api/auth", authRoutes);
 app.use("/api/v1/auth", authRoutes);
 
-// API v1 health check
+// API DOCUMENTATION
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiDocument));
+
+// HEALTH CHECK
 app.get("/api/v1/health", (req, res) => {
     res.status(200).json({
         status: "success",
@@ -123,16 +95,13 @@ app.get("/api/v1/health", (req, res) => {
     });
 });
 
-// 404 handler - must be after ALL routes
+// 404 handler
 app.use(notFound);
 
-// Global error handler - must be last
+// Global error handler
 app.use(errorHandler);
 
-// =====================================
 // SERVER
-// =====================================
-
 const PORT = Number(process.env.PORT || 5000);
 
 if (require.main === module) {

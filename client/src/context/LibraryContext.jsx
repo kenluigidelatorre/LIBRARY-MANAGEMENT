@@ -1,3 +1,4 @@
+
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { libraryService } from '../services/libraryService';
 import { libraryApi } from '../services/libraryApi';
@@ -16,11 +17,24 @@ const EMPTY_DATA = {
   payments: [],
 };
 
+const normalizeStudent = (student) => {
+  const studentId = String(
+    student.studentId ?? student.student_id ?? student.id ?? ''
+  ).trim();
+
+  return {
+    ...student,
+    id: studentId,
+    studentId,
+  };
+};
+
 export function LibraryProvider({ children }) {
   const [data, setData] = useState(() => ({
     ...EMPTY_DATA,
     settings: libraryService.loadSettings(),
   }));
+
   const [loading, setLoading] = useState(true);
   const [serverConnected, setServerConnected] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -28,7 +42,9 @@ export function LibraryProvider({ children }) {
 
   const addToast = useCallback((message, type = 'success') => {
     const id = Date.now() + Math.random();
+
     setToasts((prev) => [...prev, { id, message, type }]);
+
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3600);
@@ -40,12 +56,16 @@ export function LibraryProvider({ children }) {
 
   const syncFromServer = useCallback(async () => {
     setLoading(true);
+
     try {
       await libraryApi.checkHealth();
+
       const serverData = await libraryApi.loadAll();
+
       setServerConnected(true);
 
       const categoryMap = new Map();
+
       serverData.books.forEach((b, idx) => {
         if (b.category && !categoryMap.has(b.category)) {
           categoryMap.set(b.category, {
@@ -57,10 +77,14 @@ export function LibraryProvider({ children }) {
         }
       });
 
+      const normalizedStudents = (serverData.students || []).map(
+        normalizeStudent
+      );
+
       setData((prev) => ({
         ...prev,
         books: serverData.books,
-        students: serverData.students,
+        students: normalizedStudents,
         faculty: serverData.faculty,
         borrowings: serverData.borrowings,
         returns: serverData.returns,
@@ -69,6 +93,7 @@ export function LibraryProvider({ children }) {
         payments: serverData.payments || [],
         categories: Array.from(categoryMap.values()),
       }));
+
       setLoading(false);
       return true;
     } catch {
@@ -92,17 +117,21 @@ export function LibraryProvider({ children }) {
         'Backend server is not connected. Start the Express server on port 5000.',
         'error'
       );
+
       return false;
     }
+
     return true;
   };
 
   // Books CRUD -> /api/books
   const addBook = async (book) => {
     if (!requireServer()) return;
+
     try {
       const created = await libraryApi.createBook(book);
       await syncFromServer();
+
       addToast(`Book "${created.title}" added to catalog.`);
     } catch (err) {
       addToast(err.message || 'Failed to add book on server.', 'error');
@@ -111,9 +140,11 @@ export function LibraryProvider({ children }) {
 
   const updateBook = async (id, updates) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.updateBook(id, updates);
       await syncFromServer();
+
       addToast('Book record updated.');
     } catch (err) {
       addToast(err.message || 'Failed to update book on server.', 'error');
@@ -122,33 +153,44 @@ export function LibraryProvider({ children }) {
 
   const deleteBook = async (id) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.deleteBook(id);
       await syncFromServer();
+
       addToast('Book record deleted.', 'info');
     } catch (err) {
       addToast(
-        err.message || 'Cannot delete book with active loan or reservation references.',
+        err.message ||
+          'Cannot delete book with active loan or reservation references.',
         'error'
       );
     }
   };
 
-  // Categories (derived from books on server; supports client session additions when tagging new books)
+  // Categories
   const addCategory = (cat) => {
     const newCat = {
       ...cat,
       id: `CAT-${String(data.categories.length + 1).padStart(2, '0')}`,
     };
-    setData((prev) => ({ ...prev, categories: [newCat, ...prev.categories] }));
+
+    setData((prev) => ({
+      ...prev,
+      categories: [newCat, ...prev.categories],
+    }));
+
     addToast(`Category "${newCat.name}" added for catalog selection.`);
   };
 
   const updateCategory = (id, updates) => {
     setData((prev) => ({
       ...prev,
-      categories: prev.categories.map((c) => (c.id === id ? { ...c, ...updates } : c)),
+      categories: prev.categories.map((c) =>
+        c.id === id ? { ...c, ...updates } : c
+      ),
     }));
+
     addToast('Category updated.');
   };
 
@@ -157,13 +199,14 @@ export function LibraryProvider({ children }) {
       ...prev,
       categories: prev.categories.filter((c) => c.id !== id),
     }));
+
     addToast('Category removed.', 'info');
   };
 
-  // Students & Faculty (read-only from Registrar & Library Faculty APIs on unmodified server)
+  // Students: read-only from Registrar
   const addStudent = () => {
     addToast(
-      'Students are synced directly from the Registrar module (read-only).',
+      'Students are managed by the Registrar module. Student records cannot be created from the Library.',
       'info'
     );
   };
@@ -182,6 +225,7 @@ export function LibraryProvider({ children }) {
     );
   };
 
+  // Faculty: read-only
   const addFaculty = () => {
     addToast(
       'Faculty records are managed by the server database (read-only API).',
@@ -206,6 +250,7 @@ export function LibraryProvider({ children }) {
   // Borrowing CRUD -> /api/loans
   const addBorrowing = async (record) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.createLoan({
         borrowerId: record.borrowerId,
@@ -214,7 +259,9 @@ export function LibraryProvider({ children }) {
         borrowedDate: record.borrowDate,
         dueDate: record.dueDate,
       });
+
       await syncFromServer();
+
       addToast(`Issued "${record.bookTitle}" to ${record.borrowerName}.`);
     } catch (err) {
       addToast(err.message || 'Failed to issue loan.', 'error');
@@ -223,6 +270,7 @@ export function LibraryProvider({ children }) {
 
   const updateBorrowing = async (id, updates) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.updateLoan(id, {
         status: updates.status,
@@ -231,7 +279,9 @@ export function LibraryProvider({ children }) {
             ? updates.returnedDate || new Date().toISOString().slice(0, 10)
             : null,
       });
+
       await syncFromServer();
+
       addToast('Borrowing record updated.');
     } catch (err) {
       addToast(err.message || 'Failed to update loan.', 'error');
@@ -240,9 +290,11 @@ export function LibraryProvider({ children }) {
 
   const deleteBorrowing = async (id) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.deleteLoan(id);
       await syncFromServer();
+
       addToast('Borrowing record removed.', 'info');
     } catch (err) {
       addToast(err.message || 'Failed to delete loan.', 'error');
@@ -252,15 +304,25 @@ export function LibraryProvider({ children }) {
   // Process Return -> PUT /api/loans/:loanId + optional POST /api/fines
   const processReturn = async ({ borrowId, returnDate, condition }) => {
     if (!requireServer()) return;
+
     const borrowing = data.borrowings.find((b) => b.id === borrowId);
+
     if (!borrowing) return;
 
     const due = new Date(borrowing.dueDate);
     const ret = new Date(returnDate);
     const diffMs = ret.getTime() - due.getTime();
-    const daysLate = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+
+    const daysLate = Math.max(
+      0,
+      Math.ceil(diffMs / (1000 * 60 * 60 * 24))
+    );
+
     const fineRate = Number(data.settings.dailyFineRate || 1);
-    const damageFee = condition === 'Damaged' ? 10 : condition === 'Lost' ? 35 : 0;
+
+    const damageFee =
+      condition === 'Damaged' ? 10 : condition === 'Lost' ? 35 : 0;
+
     const fineAmount = daysLate * fineRate + damageFee;
     const isLate = daysLate > 0;
 
@@ -269,6 +331,7 @@ export function LibraryProvider({ children }) {
         status: 'RETURNED',
         returnedDate: returnDate,
       });
+
       if (fineAmount > 0) {
         await libraryApi.createFine({
           borrowerId: borrowing.borrowerId,
@@ -281,7 +344,9 @@ export function LibraryProvider({ children }) {
               : `Late Return (${daysLate} days)`,
         });
       }
+
       await syncFromServer();
+
       addToast(
         fineAmount > 0
           ? `Return processed with $${fineAmount.toFixed(2)} fine assessed.`
@@ -294,6 +359,7 @@ export function LibraryProvider({ children }) {
 
   const deleteReturn = async (id) => {
     const target = data.returns.find((r) => r.id === id);
+
     if (target?.borrowId) {
       await deleteBorrowing(target.borrowId);
     }
@@ -302,13 +368,16 @@ export function LibraryProvider({ children }) {
   // Reservations CRUD -> /api/reservations
   const addReservation = async (res) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.createReservation({
         borrowerId: res.borrowerId,
         borrowerType: res.role,
         bookId: res.bookId,
       });
+
       await syncFromServer();
+
       addToast(`Reservation created for "${res.bookTitle}".`);
     } catch (err) {
       addToast(err.message || 'Failed to create reservation.', 'error');
@@ -324,9 +393,11 @@ export function LibraryProvider({ children }) {
 
   const deleteReservation = async (id) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.deleteReservation(id);
       await syncFromServer();
+
       addToast('Reservation removed.', 'info');
     } catch (err) {
       addToast(err.message || 'Failed to delete reservation.', 'error');
@@ -336,6 +407,7 @@ export function LibraryProvider({ children }) {
   // Fines CRUD -> /api/fines & /api/finance/payments
   const addFine = async (fine) => {
     if (!requireServer()) return;
+
     try {
       await libraryApi.createFine({
         borrowerId: fine.borrowerId,
@@ -344,7 +416,9 @@ export function LibraryProvider({ children }) {
         amount: Number(fine.amount),
         reason: fine.reason,
       });
+
       await syncFromServer();
+
       addToast('Fine record assessed.');
     } catch (err) {
       addToast(err.message || 'Failed to assess fine.', 'error');
@@ -353,7 +427,9 @@ export function LibraryProvider({ children }) {
 
   const updateFineStatus = async (id, status) => {
     if (!requireServer()) return;
+
     const targetFine = data.fines.find((f) => f.id === id);
+
     if (!targetFine) return;
 
     try {
@@ -365,30 +441,39 @@ export function LibraryProvider({ children }) {
           amount: targetFine.amount,
           paymentMethod: 'CASH',
         });
+
         if (res?.simulated) {
           await syncFromServer();
+
           addToast(
             res.message ||
               'Finance mock mode: simulated payment only (fine remains UNPAID in database).',
             'info'
           );
+
           return;
         }
+
         if (res?.status === 'PENDING') {
           await syncFromServer();
+
           addToast(
             res.message || 'Finance has not confirmed this payment yet.',
             'info'
           );
+
           return;
         }
+
         await syncFromServer();
+
         addToast('Fine payment confirmed via Finance module.');
         return;
       }
 
       await libraryApi.updateFineStatus(id, status);
       await syncFromServer();
+
       addToast(`Fine marked as ${status}.`);
     } catch (err) {
       addToast(err.message || 'Failed to update fine status.', 'error');
@@ -404,12 +489,20 @@ export function LibraryProvider({ children }) {
 
   // Settings
   const updateSettings = (updates) => {
-    setData((prev) => ({ ...prev, settings: { ...prev.settings, ...updates } }));
+    setData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        ...updates,
+      },
+    }));
+
     addToast('System settings saved.');
   };
 
   const resetSampleData = async () => {
     const ok = await syncFromServer();
+
     if (ok) {
       addToast('Synchronized live data from backend server.', 'info');
     } else {
@@ -463,8 +556,10 @@ export function LibraryProvider({ children }) {
 
 export function useLibrary() {
   const ctx = useContext(LibraryContext);
+
   if (!ctx) {
     throw new Error('useLibrary must be used inside LibraryProvider');
   }
+
   return ctx;
 }
