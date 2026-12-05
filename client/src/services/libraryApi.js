@@ -1,3 +1,4 @@
+
 import api from "./api";
 
 function toTitleCase(value, fallback = "Active") {
@@ -36,14 +37,22 @@ function formatDateOnly(val) {
 function getResponseList(data) {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.students)) return data.students;
+  if (Array.isArray(data?.data?.students)) return data.data.students;
+  if (Array.isArray(data?.faculty)) return data.faculty;
+  if (Array.isArray(data?.data?.faculty)) return data.data.faculty;
   return [];
 }
+
+// ============================================
+// BOOK MAPPERS
+// ============================================
 
 export function mapBookFromServer(row) {
   const copies = Number(row.quantity ?? row.copies ?? 0);
 
   const available = Number(
-    row.availableQuantity ?? row.available_quantity ?? copies,
+    row.availableQuantity ?? row.available_quantity ?? copies
   );
 
   let status = toTitleCase(row.status, "Available");
@@ -82,10 +91,15 @@ export function mapBookToServer(book) {
   };
 }
 
-// Registrar is the source of truth for student records.
-// Use studentId/student_id, not the internal database id.
+// ============================================
+// STUDENT MAPPER
+// REGISTRAR IS THE SOURCE OF TRUTH
+// ============================================
+
 export function mapStudentFromServer(row) {
-  const studentId = String(row.studentId || row.student_id || "").trim();
+  const studentId = String(
+    row.studentId || row.student_id || ""
+  ).trim();
 
   const fullName =
     row.fullName ||
@@ -107,7 +121,8 @@ export function mapStudentFromServer(row) {
     row.status ||
     "Inactive";
 
-  const yearLevel = row.yearLevel || row.year_level || row.year || "";
+  const yearLevel =
+    row.yearLevel || row.year_level || row.year || "";
 
   return {
     id: studentId,
@@ -130,6 +145,10 @@ export function mapStudentFromServer(row) {
   };
 }
 
+// ============================================
+// FACULTY MAPPER
+// ============================================
+
 export function mapFacultyFromServer(row) {
   return {
     id: row.facultyId || row.faculty_id || row.id,
@@ -138,15 +157,22 @@ export function mapFacultyFromServer(row) {
     department: row.department || "",
     status: toTitleCase(
       row.libraryStatus || row.library_status || row.status,
-      "Active",
+      "Active"
     ),
   };
 }
 
+// ============================================
+// LOAN MAPPER
+// ============================================
+
 export function mapLoanFromServer(row, lookup = {}) {
   const book = lookup.booksById?.[row.bookId || row.book_id];
 
-  const role = toTitleCase(row.borrowerType || row.borrower_type, "Student");
+  const role = toTitleCase(
+    row.borrowerType || row.borrower_type,
+    "Student"
+  );
 
   const borrowerId = row.borrowerId || row.borrower_id;
 
@@ -158,22 +184,39 @@ export function mapLoanFromServer(row, lookup = {}) {
   return {
     id: row.loanId || row.loan_id || row.id,
     bookId: row.bookId || row.book_id,
-    bookTitle: book?.title || row.bookTitle || row.book_title || row.bookId,
+    bookTitle:
+      book?.title ||
+      row.bookTitle ||
+      row.book_title ||
+      row.bookId,
     borrowerId,
     borrowerName:
-      member?.name || row.borrowerName || row.borrower_name || borrowerId,
+      member?.name ||
+      row.borrowerName ||
+      row.borrower_name ||
+      borrowerId,
     role,
-    borrowDate: formatDateOnly(row.borrowedDate || row.borrowed_date),
+    borrowDate: formatDateOnly(
+      row.borrowedDate || row.borrowed_date
+    ),
     dueDate: formatDateOnly(row.dueDate || row.due_date),
-    returnedDate: formatDateOnly(row.returnedDate || row.returned_date) || null,
+    returnedDate:
+      formatDateOnly(row.returnedDate || row.returned_date) || null,
     status: toTitleCase(row.status, "Borrowed"),
   };
 }
 
+// ============================================
+// RESERVATION MAPPER
+// ============================================
+
 export function mapReservationFromServer(row, lookup = {}) {
   const book = lookup.booksById?.[row.bookId || row.book_id];
 
-  const role = toTitleCase(row.borrowerType || row.borrower_type, "Student");
+  const role = toTitleCase(
+    row.borrowerType || row.borrower_type,
+    "Student"
+  );
 
   const borrowerId = row.borrowerId || row.borrower_id;
 
@@ -183,11 +226,13 @@ export function mapReservationFromServer(row, lookup = {}) {
       : lookup.studentsById?.[borrowerId];
 
   const reservedDate = formatDateOnly(
-    row.reservationDate || row.reservation_date,
+    row.reservationDate || row.reservation_date
   );
 
   const expiryDate = reservedDate
-    ? new Date(new Date(reservedDate).getTime() + 7 * 86400000)
+    ? new Date(
+        new Date(reservedDate).getTime() + 7 * 86400000
+      )
         .toISOString()
         .slice(0, 10)
     : "";
@@ -195,10 +240,17 @@ export function mapReservationFromServer(row, lookup = {}) {
   return {
     id: row.reservationId || row.reservation_id || row.id,
     bookId: row.bookId || row.book_id,
-    bookTitle: book?.title || row.bookTitle || row.book_title || row.bookId,
+    bookTitle:
+      book?.title ||
+      row.bookTitle ||
+      row.book_title ||
+      row.bookId,
     borrowerId,
     borrowerName:
-      member?.name || row.borrowerName || row.borrower_name || borrowerId,
+      member?.name ||
+      row.borrowerName ||
+      row.borrower_name ||
+      borrowerId,
     role,
     reservedDate,
     expiryDate,
@@ -206,8 +258,15 @@ export function mapReservationFromServer(row, lookup = {}) {
   };
 }
 
+// ============================================
+// FINE MAPPER
+// ============================================
+
 export function mapFineFromServer(row, lookup = {}) {
-  const role = toTitleCase(row.borrowerType || row.borrower_type, "Student");
+  const role = toTitleCase(
+    row.borrowerType || row.borrower_type,
+    "Student"
+  );
 
   const borrowerId = row.borrowerId || row.borrower_id;
 
@@ -224,11 +283,14 @@ export function mapFineFromServer(row, lookup = {}) {
     id: row.fineId || row.fine_id || row.id,
     borrowerId,
     borrowerType: String(
-      row.borrowerType || row.borrower_type || "STUDENT",
+      row.borrowerType || row.borrower_type || "STUDENT"
     ).toUpperCase(),
     loanId,
     borrowerName:
-      member?.name || row.borrowerName || row.borrower_name || borrowerId,
+      member?.name ||
+      row.borrowerName ||
+      row.borrower_name ||
+      borrowerId,
     bookTitle:
       book?.title ||
       row.bookTitle ||
@@ -245,61 +307,76 @@ export function mapFineFromServer(row, lookup = {}) {
   };
 }
 
+// ============================================
+// LIBRARY API
+// ============================================
+
 export const libraryApi = {
+  // HEALTH CHECK
   async checkHealth() {
     const { data } = await api.get("/v1/health");
     return data;
   },
 
+  // BOOKS
   async fetchBooks() {
     const { data } = await api.get("/v1/books");
     return getResponseList(data).map(mapBookFromServer);
   },
 
   async createBook(book) {
-    const { data } = await api.post("/books", mapBookToServer(book));
+    const { data } = await api.post(
+      "/books",
+      mapBookToServer(book)
+    );
     return mapBookFromServer(data);
   },
 
   async updateBook(bookId, book) {
     const { data } = await api.put(
       `/books/${encodeURIComponent(bookId)}`,
-      mapBookToServer(book),
+      mapBookToServer(book)
     );
 
     return mapBookFromServer(data);
   },
 
   async deleteBook(bookId) {
-    const { data } = await api.delete(`/books/${encodeURIComponent(bookId)}`);
+    const { data } = await api.delete(
+      `/books/${encodeURIComponent(bookId)}`
+    );
 
     return data;
   },
 
+  // STUDENTS
+  // Registrar is the authoritative source.
+  // No Library database fallback for official student records.
+
   async fetchStudents() {
-    try {
-      // Registrar is the authoritative source for student records.
-      const { data } = await api.get("/registrar/students");
-      return getResponseList(data).map(mapStudentFromServer);
-    } catch {
-      // Use the Library endpoint only if the Registrar endpoint is unavailable.
-      const { data } = await api.get("/library/students");
-      return getResponseList(data).map(mapStudentFromServer);
+    const { data } = await api.get("/v1/registrar/students");
+
+    if (data?.success === false) {
+      throw new Error(
+        data.message || "Unable to retrieve Registrar students."
+      );
     }
+
+    return getResponseList(data).map(mapStudentFromServer);
   },
 
-  async fetchFaculty() {
-    const { data } = await api.get("/library/faculty");
-    return getResponseList(data).map(mapFacultyFromServer);
-  },
+  // FACULTY
+async fetchFaculty() {
+  const { data } = await api.get("/v1/registrar/faculty");
 
-  async fetchLoans(filters = {}) {
-    const { data } = await api.get("/loans", {
-      params: filters,
-    });
+  if (data?.success === false) {
+    throw new Error(
+      data.message || "Unable to retrieve Registrar faculty."
+    );
+  }
 
-    return getResponseList(data);
-  },
+  return getResponseList(data).map(mapFacultyFromServer);
+},
 
   async createLoan({
     borrowerId,
@@ -320,16 +397,22 @@ export const libraryApi = {
   },
 
   async updateLoan(loanId, { status, returnedDate }) {
-    const { data } = await api.put(`/loans/${encodeURIComponent(loanId)}`, {
-      status: String(status).toUpperCase(),
-      returnedDate: returnedDate || new Date().toISOString().slice(0, 10),
-    });
+    const { data } = await api.put(
+      `/loans/${encodeURIComponent(loanId)}`,
+      {
+        status: String(status).toUpperCase(),
+        returnedDate:
+          returnedDate || new Date().toISOString().slice(0, 10),
+      }
+    );
 
     return data;
   },
 
   async deleteLoan(loanId) {
-    const { data } = await api.delete(`/loans/${encodeURIComponent(loanId)}`);
+    const { data } = await api.delete(
+      `/loans/${encodeURIComponent(loanId)}`
+    );
 
     return data;
   },
@@ -338,6 +421,7 @@ export const libraryApi = {
 
   async fetchStudentBorrowRequests() {
     const { data } = await api.get("/v1/borrow-requests/my");
+
     return getResponseList(data).map((request) => ({
       id: request.requestId || request.request_id,
       bookId: request.bookId || request.book_id,
@@ -351,7 +435,9 @@ export const libraryApi = {
       status: String(request.status || "PENDING").toUpperCase(),
       requestedAt: request.requestedAt || request.requested_at,
       rejectionReason:
-        request.rejectionReason || request.rejection_reason || "",
+        request.rejectionReason ||
+        request.rejection_reason ||
+        "",
       loanId: request.loanId || request.loan_id || null,
     }));
   },
@@ -366,11 +452,13 @@ export const libraryApi = {
 
   async cancelBorrowRequest(requestId) {
     const { data } = await api.patch(
-      `/v1/borrow-requests/${encodeURIComponent(requestId)}/cancel`,
+      `/v1/borrow-requests/${encodeURIComponent(requestId)}/cancel`
     );
 
     return data;
   },
+
+  // RESERVATIONS
 
   async fetchReservations(filters = {}) {
     const { data } = await api.get("/reservations", {
@@ -380,7 +468,11 @@ export const libraryApi = {
     return getResponseList(data);
   },
 
-  async createReservation({ borrowerId, borrowerType, bookId }) {
+  async createReservation({
+    borrowerId,
+    borrowerType,
+    bookId,
+  }) {
     const { data } = await api.post("/reservations", {
       borrowerId,
       borrowerType: String(borrowerType).toUpperCase(),
@@ -392,11 +484,13 @@ export const libraryApi = {
 
   async deleteReservation(reservationId) {
     const { data } = await api.delete(
-      `/reservations/${encodeURIComponent(reservationId)}`,
+      `/reservations/${encodeURIComponent(reservationId)}`
     );
 
     return data;
   },
+
+  // FINES
 
   async fetchFines(filters = {}) {
     const { data } = await api.get("/fines", {
@@ -406,7 +500,13 @@ export const libraryApi = {
     return getResponseList(data);
   },
 
-  async createFine({ borrowerId, borrowerType, loanId, amount, reason }) {
+  async createFine({
+    borrowerId,
+    borrowerType,
+    loanId,
+    amount,
+    reason,
+  }) {
     const { data } = await api.post("/fines", {
       borrowerId,
       borrowerType: String(borrowerType).toUpperCase(),
@@ -419,12 +519,17 @@ export const libraryApi = {
   },
 
   async updateFineStatus(fineId, status) {
-    const { data } = await api.put(`/fines/${encodeURIComponent(fineId)}`, {
-      status: String(status).toUpperCase(),
-    });
+    const { data } = await api.put(
+      `/fines/${encodeURIComponent(fineId)}`,
+      {
+        status: String(status).toUpperCase(),
+      }
+    );
 
     return data;
   },
+
+  // FINANCE PAYMENTS
 
   async fetchPayments(filters = {}) {
     const { data } = await api.get("/finance/payments", {
@@ -454,33 +559,58 @@ export const libraryApi = {
     return data;
   },
 
+  // ============================================
+  // LOAD ALL LIBRARY DATA
+  // ============================================
+
   async loadAll() {
+    // Books and Registrar students are required.
+    const [books, students] = await Promise.all([
+      this.fetchBooks(),
+      this.fetchStudents(),
+    ]);
+
+    // Other endpoints may require authentication.
+    // Their errors should not prevent Books and Students
+    // from loading.
+
+    const loadOptional = async (label, fetcher, fallback = []) => {
+      try {
+        return await fetcher();
+      } catch (error) {
+        console.error(
+          `Unable to load ${label}:`,
+          error.status || error.message
+        );
+
+        return fallback;
+      }
+    };
+
     const [
-      books,
-      studentsRes,
-      facultyRes,
+      faculty,
       rawLoans,
       rawReservations,
       rawFines,
       payments,
     ] = await Promise.all([
-      this.fetchBooks(),
-      this.fetchStudents().catch(() => []),
-      this.fetchFaculty().catch(() => []),
-      this.fetchLoans(),
-      this.fetchReservations(),
-      this.fetchFines(),
-      this.fetchPayments().catch(() => []),
+      loadOptional("faculty", () => this.fetchFaculty()),
+      loadOptional("loans", () => this.fetchLoans()),
+      loadOptional("reservations", () => this.fetchReservations()),
+      loadOptional("fines", () => this.fetchFines()),
+      loadOptional("payments", () => this.fetchPayments()),
     ]);
 
-    const booksById = Object.fromEntries(books.map((book) => [book.id, book]));
+    const booksById = Object.fromEntries(
+      books.map((book) => [book.id, book])
+    );
 
     const studentsById = Object.fromEntries(
-      studentsRes.map((student) => [student.id, student]),
+      students.map((student) => [student.id, student])
     );
 
     const facultyById = Object.fromEntries(
-      facultyRes.map((member) => [member.id, member]),
+      faculty.map((member) => [member.id, member])
     );
 
     const lookup = {
@@ -489,33 +619,39 @@ export const libraryApi = {
       facultyById,
     };
 
-    const borrowings = rawLoans.map((loan) => mapLoanFromServer(loan, lookup));
+    const borrowings = rawLoans.map((loan) =>
+      mapLoanFromServer(loan, lookup)
+    );
 
     const loansById = Object.fromEntries(
-      borrowings.map((loan) => [loan.id, loan]),
+      borrowings.map((loan) => [loan.id, loan])
     );
 
     const reservations = rawReservations.map((reservation) =>
-      mapReservationFromServer(reservation, lookup),
+      mapReservationFromServer(reservation, lookup)
     );
 
     const fines = rawFines.map((fine) =>
       mapFineFromServer(fine, {
         ...lookup,
         loansById,
-      }),
+      })
     );
 
     const returns = borrowings
       .filter((loan) => loan.status === "Returned")
-      .map((loan, idx) => {
+      .map((loan, index) => {
         const isLate =
-          loan.returnedDate && loan.dueDate && loan.returnedDate > loan.dueDate;
+          loan.returnedDate &&
+          loan.dueDate &&
+          loan.returnedDate > loan.dueDate;
 
-        const matchingFine = fines.find((fine) => fine.loanId === loan.id);
+        const matchingFine = fines.find(
+          (fine) => fine.loanId === loan.id
+        );
 
         return {
-          id: `RET-${4001 + idx}`,
+          id: `RET-${4001 + index}`,
           borrowId: loan.id,
           bookTitle: loan.bookTitle,
           borrowerName: loan.borrowerName,
@@ -523,14 +659,16 @@ export const libraryApi = {
           returnDate: loan.returnedDate || loan.dueDate,
           condition: "Good",
           status: isLate ? "Late" : "On Time",
-          fineAmount: matchingFine ? Number(matchingFine.amount) : 0,
+          fineAmount: matchingFine
+            ? Number(matchingFine.amount)
+            : 0,
         };
       });
 
     return {
       books,
-      students: studentsRes,
-      faculty: facultyRes,
+      students,
+      faculty,
       borrowings,
       returns,
       reservations,

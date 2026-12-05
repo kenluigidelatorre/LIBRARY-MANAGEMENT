@@ -1,11 +1,10 @@
+
 import { useState, useMemo } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext';
 import { useTableFilter } from '../hooks/useTableFilter';
-import { usePagination } from '../hooks/usePagination';
 import TableToolbar from '../components/common/TableToolbar';
 import StatusBadge from '../components/common/StatusBadge';
-import Pagination from '../components/common/Pagination';
 import FacultyModal from '../components/faculty/FacultyModal';
 import DeleteConfirmModal from '../components/common/DeleteConfirmModal';
 
@@ -36,15 +35,6 @@ export default function Faculty() {
     ['id', 'name', 'email', 'department']
   );
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    paginatedItems,
-    totalItems,
-    pageSize,
-  } = usePagination(filteredItems, 6);
-
   return (
     <div className="space-y-5">
       <div className="page-header-row">
@@ -52,17 +42,6 @@ export default function Faculty() {
           <h1 className="page-title">Faculty</h1>
           <p className="page-subtitle">Manage faculty members and academic departments</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingFaculty(null);
-            setModalOpen(true);
-          }}
-          className="btn-primary"
-        >
-          <Plus size={16} />
-          <span>Add Faculty</span>
-        </button>
       </div>
 
       <TableToolbar
@@ -108,7 +87,7 @@ export default function Faculty() {
           </span>
         </div>
 
-        <div className="table-scroll">
+        <div className="table-scroll max-h-[600px] overflow-y-auto">
           <table className="cmd-table">
             <thead>
               <tr>
@@ -121,14 +100,14 @@ export default function Faculty() {
               </tr>
             </thead>
             <tbody>
-              {paginatedItems.length === 0 ? (
+              {filteredItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-10 text-[#6B7280]">
                     No faculty records match your search or filter.
                   </td>
                 </tr>
               ) : (
-                paginatedItems.map((item) => (
+                filteredItems.map((item) => (
                   <tr key={item.id}>
                     <td className="font-mono-data text-[12.5px] font-semibold text-[#374151]">
                       {item.id}
@@ -168,14 +147,6 @@ export default function Faculty() {
             </tbody>
           </table>
         </div>
-
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          pageSize={pageSize}
-          onPageChange={setCurrentPage}
-        />
       </section>
 
       <FacultyModal

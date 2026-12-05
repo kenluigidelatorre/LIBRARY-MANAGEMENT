@@ -1,20 +1,14 @@
-
 import { useState, useMemo } from 'react';
-import { RefreshCw } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext';
 import { useTableFilter } from '../hooks/useTableFilter';
-import { usePagination } from '../hooks/usePagination';
 import TableToolbar from '../components/common/TableToolbar';
 import StatusBadge from '../components/common/StatusBadge';
-import Pagination from '../components/common/Pagination';
 
 export default function Students() {
   const {
     students,
     loading,
     serverConnected,
-    syncFromServer,
-    addToast,
   } = useLibrary();
 
   const [statusFilter, setStatusFilter] = useState('All');
@@ -47,30 +41,12 @@ export default function Students() {
       'department',
     ]);
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    paginatedItems,
-    totalItems,
-    pageSize,
-  } = usePagination(filteredItems, 6);
-
-  const handleRefresh = async () => {
-    const success = await syncFromServer();
-
-    if (success) {
-      addToast('Student records synchronized successfully.', 'success');
-    } else {
-      addToast('Unable to synchronize student records.', 'error');
-    }
-  };
-
   const getStudentId = (student) =>
     student.studentId || student.id || student.student_id || 'N/A';
 
   const getStudentName = (student) =>
-    student.fullName || student.name ||
+    student.fullName ||
+    student.name ||
     [
       student.firstName,
       student.middleName,
@@ -117,19 +93,6 @@ export default function Students() {
             Student borrower records synchronized from the Registrar module
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={loading}
-          className="btn-primary"
-        >
-          <RefreshCw
-            size={16}
-            className={loading ? 'animate-spin' : ''}
-          />
-          <span>{loading ? 'Synchronizing...' : 'Sync Students'}</span>
-        </button>
       </div>
 
       <div
@@ -192,7 +155,7 @@ export default function Students() {
           </span>
         </div>
 
-        <div className="table-scroll">
+        <div className="table-scroll max-h-[600px] overflow-y-auto">
           <table className="cmd-table">
             <thead>
               <tr>
@@ -215,7 +178,7 @@ export default function Students() {
                     Loading student records...
                   </td>
                 </tr>
-              ) : paginatedItems.length === 0 ? (
+              ) : filteredItems.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
@@ -225,7 +188,7 @@ export default function Students() {
                   </td>
                 </tr>
               ) : (
-                paginatedItems.map((student, index) => (
+                filteredItems.map((student, index) => (
                   <tr key={getStudentId(student) || index}>
                     <td className="font-mono-data text-[12.5px] font-semibold text-[#374151]">
                       {getStudentId(student)}
@@ -254,14 +217,6 @@ export default function Students() {
             </tbody>
           </table>
         </div>
-
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          pageSize={pageSize}
-          onPageChange={setCurrentPage}
-        />
       </section>
     </div>
   );

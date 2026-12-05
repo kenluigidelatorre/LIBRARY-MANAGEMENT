@@ -1,5 +1,12 @@
 
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from 'react';
+
 import { libraryService } from '../services/libraryService';
 import { libraryApi } from '../services/libraryApi';
 
@@ -54,6 +61,7 @@ export function LibraryProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  // Fetch all Library data, including official student records from Registrar.
   const syncFromServer = useCallback(async () => {
     setLoading(true);
 
@@ -62,17 +70,15 @@ export function LibraryProvider({ children }) {
 
       const serverData = await libraryApi.loadAll();
 
-      setServerConnected(true);
-
       const categoryMap = new Map();
 
-      serverData.books.forEach((b, idx) => {
-        if (b.category && !categoryMap.has(b.category)) {
-          categoryMap.set(b.category, {
-            id: `CAT-${String(idx + 1).padStart(2, '0')}`,
-            name: b.category,
-            code: b.category.slice(0, 4).toUpperCase(),
-            description: `${b.category} catalog collection.`,
+      serverData.books.forEach((book, index) => {
+        if (book.category && !categoryMap.has(book.category)) {
+          categoryMap.set(book.category, {
+            id: `CAT-${String(index + 1).padStart(2, '0')}`,
+            name: book.category,
+            code: book.category.slice(0, 4).toUpperCase(),
+            description: `${book.category} catalog collection.`,
           });
         }
       });
@@ -94,15 +100,21 @@ export function LibraryProvider({ children }) {
         categories: Array.from(categoryMap.values()),
       }));
 
-      setLoading(false);
+      setServerConnected(true);
+
       return true;
-    } catch {
+    } catch (error) {
+      console.error('Unable to load Library data:', error);
+
       setServerConnected(false);
-      setLoading(false);
+
       return false;
+    } finally {
+      setLoading(false);
     }
   }, []);
 
+  // Automatically load current records when the Library application starts.
   useEffect(() => {
     syncFromServer();
   }, [syncFromServer]);
@@ -124,7 +136,7 @@ export function LibraryProvider({ children }) {
     return true;
   };
 
-  // Books CRUD -> /api/books
+  // Books CRUD
   const addBook = async (book) => {
     if (!requireServer()) return;
 
@@ -158,7 +170,7 @@ export function LibraryProvider({ children }) {
       await libraryApi.deleteBook(id);
       await syncFromServer();
 
-      addToast('Book record deleted.', 'info');
+      addToast('Book record deleted.');
     } catch (err) {
       addToast(
         err.message ||
@@ -186,8 +198,8 @@ export function LibraryProvider({ children }) {
   const updateCategory = (id, updates) => {
     setData((prev) => ({
       ...prev,
-      categories: prev.categories.map((c) =>
-        c.id === id ? { ...c, ...updates } : c
+      categories: prev.categories.map((category) =>
+        category.id === id ? { ...category, ...updates } : category
       ),
     }));
 
@@ -197,7 +209,7 @@ export function LibraryProvider({ children }) {
   const deleteCategory = (id) => {
     setData((prev) => ({
       ...prev,
-      categories: prev.categories.filter((c) => c.id !== id),
+      categories: prev.categories.filter((category) => category.id !== id),
     }));
 
     addToast('Category removed.', 'info');
@@ -247,7 +259,7 @@ export function LibraryProvider({ children }) {
     );
   };
 
-  // Borrowing CRUD -> /api/loans
+  // Borrowing CRUD
   const addBorrowing = async (record) => {
     if (!requireServer()) return;
 
@@ -301,7 +313,7 @@ export function LibraryProvider({ children }) {
     }
   };
 
-  // Process Return -> PUT /api/loans/:loanId + optional POST /api/fines
+  // Process Return
   const processReturn = async ({ borrowId, returnDate, condition }) => {
     if (!requireServer()) return;
 
@@ -365,20 +377,20 @@ export function LibraryProvider({ children }) {
     }
   };
 
-  // Reservations CRUD -> /api/reservations
-  const addReservation = async (res) => {
+  // Reservations CRUD
+  const addReservation = async (reservation) => {
     if (!requireServer()) return;
 
     try {
       await libraryApi.createReservation({
-        borrowerId: res.borrowerId,
-        borrowerType: res.role,
-        bookId: res.bookId,
+        borrowerId: reservation.borrowerId,
+        borrowerType: reservation.role,
+        bookId: reservation.bookId,
       });
 
       await syncFromServer();
 
-      addToast(`Reservation created for "${res.bookTitle}".`);
+      addToast(`Reservation created for "${reservation.bookTitle}".`);
     } catch (err) {
       addToast(err.message || 'Failed to create reservation.', 'error');
     }
@@ -404,7 +416,7 @@ export function LibraryProvider({ children }) {
     }
   };
 
-  // Fines CRUD -> /api/fines & /api/finance/payments
+  // Fines and Finance
   const addFine = async (fine) => {
     if (!requireServer()) return;
 
@@ -428,7 +440,7 @@ export function LibraryProvider({ children }) {
   const updateFineStatus = async (id, status) => {
     if (!requireServer()) return;
 
-    const targetFine = data.fines.find((f) => f.id === id);
+    const targetFine = data.fines.find((fine) => fine.id === id);
 
     if (!targetFine) return;
 

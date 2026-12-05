@@ -70,7 +70,7 @@ app.get("/", (req, res) => {
 // API ROUTES
 app.use("/api/v1/books", bookRoutes);
 app.use("/api/v1/library/students", libraryStudentsRoutes);
-app.use("/api/v1/library/faculty", libraryFacultyRoutes);
+app.use("/api/registrar/faculty/library", libraryFacultyRoutes);
 app.use("/api/v1/registrar", registrarRoutes);
 app.use("/api/v1/loans", loanRoutes);
 app.use("/api/v1/borrow-requests", borrowRequestsRoutes);
